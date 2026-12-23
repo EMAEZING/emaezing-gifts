@@ -37,17 +37,17 @@
       <div class="hero-grid">
         <div class="hero-text">
           <p class="eyebrow reveal">Exclusive Exchange</p>
-          <h1 class="reveal delay-1">Friend's <br><span class="serif italic gold">Exchange</span> Gift</h1>
+          <h1 class="reveal delay-1">Exchange Gift <br><span class="serif italic gold">Randomizer</span></h1>
           <p class="lede reveal delay-2">A sophisticated, private way to draw names for your inner circle. No accounts, no public reveals. Just pure, confidential gifting.</p>
           
           <div class="hero-actions reveal delay-3">
-            <button class="btn btn-primary" data-go="create" type="button">Host an Exchange</button>
-            <button class="btn btn-text" data-go="reveal" type="button">I have a code ↗</button>
+            <button class="btn btn-primary btn-reveal" data-go="reveal" type="button">Reveal</button>
+            <button class="btn btn-outline" data-go="create" type="button">Host an Exchange</button>
           </div>
           
           <div class="host-login-wrap reveal delay-4">
             <button class="btn btn-text fine-link" id="hostLoginBtn" type="button">
-              Already hosting? Access your panel ↗
+              Already hosting? Access your panel
             </button>
           </div>
         </div>
@@ -59,7 +59,7 @@
           <!-- WRAPPER FOR THE SHRINKING EFFECT -->
           <div class="gift-scale-wrapper">
             <div class="gift-float" style="animation-duration:8s">
-              <div class="gift3d" id="heroGift" style="--s:180px;--c1:#1A1A1A;--c2:#050505;--ribbon:#D4AF37;--spin:20s">
+              <div class="gift3d" id="heroGift">
                 <div class="face f-front"></div><div class="face f-back"></div>
                 <div class="face f-right"></div><div class="face f-left"></div>
                 <div class="face f-bottom"></div>
@@ -112,7 +112,7 @@
         
         <label class="field">
           <span class="field-label">Exchange Name</span>
-          <input type="text" id="groupName" placeholder="e.g., The Midnight Society" maxlength="60" autocomplete="off" />
+          <input type="text" id="groupName" placeholder="e.g., Da Babs" maxlength="60" autocomplete="off" />
         </label>
 
         <div class="section-head">

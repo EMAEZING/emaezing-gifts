@@ -87,11 +87,11 @@ giftTarget.addEventListener('click', () => {
   
   giftTarget.classList.add('open');
   
-  const rect = heroGift.getBoundingClientRect();
-  const originX = rect.left + rect.width / 2;
-  const originY = rect.top + rect.height / 2;
-  
-  burstConfetti(originX, originY);
+  // Wait for the lid to lift before the confetti bursts
+  setTimeout(() => {
+    const rect = heroGift.getBoundingClientRect();
+    burstConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  }, 250);
   
   setTimeout(() => {
     giftTarget.classList.remove('open');
@@ -383,7 +383,7 @@ $('#resultDone').addEventListener('click', () => { codeInput.value = ''; show('h
 /* ---------- Interactive Cinematic Background ---------- */
 const bgCanvas = $('#bgCanvas');
 const bgCtx = bgCanvas.getContext('2d');
-let bgParticles = [];
+let bgParticles = [], bgRafId = null;
 let bgMouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 
 window.addEventListener('mousemove', (e) => {
@@ -412,7 +412,8 @@ function initBgCanvas() {
       baseY: Math.random() * window.innerHeight
     });
   }
-  requestAnimationFrame(drawBg);
+  cancelAnimationFrame(bgRafId); // resize restarts the loop; never run two
+  bgRafId = requestAnimationFrame(drawBg);
 }
 
 function drawBg() {
@@ -441,7 +442,7 @@ function drawBg() {
     bgCtx.fillStyle = gradient;
     bgCtx.fill();
   }
-  requestAnimationFrame(drawBg);
+  bgRafId = requestAnimationFrame(drawBg);
 }
 
 /* ---------- Confetti Engine ---------- */
@@ -458,15 +459,15 @@ function resizeCanvas() {
 
 function burstConfetti(originX, originY) {
   const colors = ['#D4AF37', '#FCEABB', '#FFFFFF', '#8A8A8A'];
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 90; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 5 + Math.random() * 12;
+    const speed = 3 + Math.random() * 8;
     particles.push({
       x: originX, y: originY,
       vx: Math.cos(angle) * speed * (0.6 + Math.random() * 0.7),
-      vy: Math.sin(angle) * speed - 8,
-      size: 4 + Math.random() * 6, rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 0.3,
+      vy: Math.sin(angle) * speed - 5,
+      size: 3 + Math.random() * 5, rot: Math.random() * Math.PI,
+      vr: (Math.random() - 0.5) * 0.15,
       color: colors[(Math.random() * colors.length) | 0], life: 1,
     });
   }
@@ -476,7 +477,7 @@ function burstConfetti(originX, originY) {
 function confettiTick() {
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
   for (const p of particles) {
-    p.vy += 0.25; p.vx *= 0.99;
+    p.vy += 0.12; p.vx *= 0.98; p.vy *= 0.99;
     p.x += p.vx; p.y += p.vy;
     p.rot += p.vr; p.life -= 0.005;
   }
