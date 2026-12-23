@@ -266,16 +266,39 @@ function renderAdmin(data) {
     item.className = 'code-item';
     item.innerHTML =
       '<div><div class="code-name">' + escapeHtml(m.name) + '</div>' +
-      '<div class="code-value">' + escapeHtml(m.code) + '</div></div>';
+      '<div class="code-value">' + escapeHtml(m.code) + '</div>' +
+      '<div class="code-status' + (m.openedAt ? ' opened' : '') + '">' +
+      (m.openedAt ? 'Opened ' + new Date(m.openedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Not opened yet') +
+      '</div></div>';
+    const actions = document.createElement('div');
+    actions.className = 'code-actions';
     const btn = document.createElement('button');
     btn.className = 'btn btn-text'; btn.type = 'button'; btn.textContent = 'Copy';
     btn.addEventListener('click', async () => {
       const ok = await copyText(m.code);
       toast(ok ? 'Code for ' + m.name + ' copied.' : 'Copy failed.');
     });
-    item.appendChild(btn); list.appendChild(item);
+    if (m.openedAt) {
+      const unlock = document.createElement('button');
+      unlock.className = 'btn btn-text'; unlock.type = 'button'; unlock.textContent = 'Unlock';
+      unlock.addEventListener('click', async () => {
+        if (!confirm('Let ' + m.name + "'s code be opened one more time?")) return;
+        unlock.disabled = true;
+        try {
+          renderAdmin(await api('/api/groups/' + state.adminCode + '/unlock/' + encodeURIComponent(m.code), { method: 'POST' }));
+          toast(m.name + ' can open the code one more time.');
+        } catch (err) { toast(err.message); unlock.disabled = false; }
+      });
+      actions.appendChild(unlock);
+    }
+    actions.appendChild(btn); item.appendChild(actions); list.appendChild(item);
   });
 }
+
+$('#refreshBtn').addEventListener('click', async () => {
+  try { renderAdmin(await api('/api/groups/' + state.adminCode)); toast('Status updated.'); }
+  catch (err) { toast(err.message); }
+});
 
 $('#copyAdminBtn').addEventListener('click', async () => {
   const ok = await copyText($('#adminCode').textContent.trim());
@@ -283,19 +306,20 @@ $('#copyAdminBtn').addEventListener('click', async () => {
 });
 
 $('#copyAllBtn').addEventListener('click', async () => {
-  const lines = ['EMAEzing Gifts — ' + state.groupName, 'Host Code: ' + $('#adminCode').textContent.trim(), ''];
+  // Never include the host passcode here: this text goes to the group chat
+  const lines = ['EMAEzing Gifts — ' + state.groupName, 'Each code opens only once. Open only your own.', ''];
   $$('#memberCodes .code-item').forEach((item) => {
     const name = item.querySelector('.code-name').textContent;
     const code = item.querySelector('.code-value').textContent;
     lines.push(name + ': ' + code);
   });
   const ok = await copyText(lines.join('\n'));
-  toast(ok ? 'All codes copied.' : 'Copy failed.');
+  toast(ok ? 'All member codes copied.' : 'Copy failed.');
 });
 
 $('#redrawBtn').addEventListener('click', async () => {
   if (!state.adminCode) return;
-  if (!confirm('Redraw everyone? Current matches will be replaced.')) return;
+  if (!confirm('Redraw everyone? Current matches will be replaced and every code can be opened again.')) return;
   const btn = $('#redrawBtn'); btn.disabled = true;
   try {
     const data = await api('/api/groups/' + state.adminCode + '/redraw', { method: 'POST' });
@@ -306,7 +330,7 @@ $('#redrawBtn').addEventListener('click', async () => {
 
 $('#addLateBtn').addEventListener('click', async () => {
   if (!state.adminCode) return;
-  const name = prompt('Name of the person joining:');
+  const name = prompt('This redraws all matches and lets every code be opened again.\n\nName of the person joining:');
   if (!name || !name.trim()) return;
   const btn = $('#addLateBtn'); btn.disabled = true;
   try {
@@ -344,7 +368,7 @@ $('#revealBtn').addEventListener('click', async () => {
   if (code.length !== 8) { errEl.textContent = 'Codes are 8 characters.'; return; }
   const btn = $('#revealBtn'); btn.disabled = true; btn.textContent = 'Verifying…';
   try {
-    const data = await api('/api/reveal/' + encodeURIComponent(code));
+    const data = await api('/api/reveal/' + encodeURIComponent(code), { method: 'POST' });
     $('#resultGroup').textContent = data.groupName;
     $('#resultYou').textContent = data.you;
     $('#resultTarget').textContent = data.target;

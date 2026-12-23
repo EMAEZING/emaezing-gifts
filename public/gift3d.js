@@ -262,10 +262,6 @@ function start() {
   let isOpen = false, clock = 0, closeTimer = null;
   target.addEventListener('click', () => {
     setOpen(!isOpen);
-    if (isOpen) {
-      const r = target.getBoundingClientRect();
-      setTimeout(() => window.burstConfetti(r.left + r.width / 2, r.top + r.height * 0.55), 650);
-    }
   });
   function setOpen(open) {
     isOpen = open;
@@ -284,7 +280,14 @@ function start() {
   // Everything is a function of `clock`, so closing is the same motion played backwards
   function pose(dt) {
     time += dt;
+    const before = clock;
     clock = Math.min(OPEN_SECONDS, Math.max(0, clock + (isOpen ? dt : -dt * 1.5)));
+
+    // Tied to the animation clock so the burst matches the lid on slow devices too
+    if (isOpen && before < 0.85 && clock >= 0.85) {
+      const r = target.getBoundingClientRect();
+      window.burstConfetti(r.left + r.width / 2, r.top + r.height * 0.55);
+    }
 
     const settle = smooth(0, 0.9);
     yaw += dt * 0.45 * (1 - settle);
@@ -296,7 +299,7 @@ function start() {
 
     const squash = Math.sin(clamp01(clock / 0.5) * Math.PI) * 0.07;
     const float = Math.sin(time * 1.1) * 0.06;
-    const scale = 1.4 - settle * 0.45;
+    const scale = 1.42 - settle * 0.47;
     box.scale.set(scale * (1 + squash * 0.5), scale * (1 - squash), scale * (1 + squash * 0.5));
     box.position.y = -0.1 - settle * 1.3 + float;
 

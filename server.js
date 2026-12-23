@@ -133,6 +133,15 @@ function drawTargets(members, exclusions) {
   return greedyDraw(n, isAllowed);
 }
 
+// New matches make old reveals wrong, so every code opens again after a draw
+function applyDraw(group) {
+  const targets = drawTargets(group.members, group.exclusions || []);
+  group.members.forEach((m, i) => {
+    m.targetId = group.members[targets[i]].id;
+    m.openedAt = null;
+  });
+}
+
 function cleanNames(list) {
   return (Array.isArray(list) ? list : [])
     .map((n) => String(n).trim().slice(0, MAX_NAME_LEN))
@@ -145,7 +154,7 @@ function publicGroup(adminCode, group) {
     groupName: group.name,
     createdAt: group.createdAt,
     drawn: group.members.every((m) => m.targetId),
-    members: group.members.map((m) => ({ name: m.name, code: formatCode(m.code) })),
+    members: group.members.map((m) => ({ name: m.name, code: formatCode(m.code), openedAt: m.openedAt || null })),
   };
 }
 
@@ -222,8 +231,7 @@ app.post('/api/groups/:adminCode/redraw', (req, res) => {
     const group = db[key];
     if (!group) return res.status(404).json({ error: 'Group not found.' });
 
-    const targets = drawTargets(group.members, group.exclusions || []);
-    group.members.forEach((m, i) => { m.targetId = group.members[targets[i]].id; });
+    applyDraw(group);
     saveDB(db);
     res.json(publicGroup(key, group));
   } catch (err) {
@@ -248,8 +256,7 @@ app.post('/api/groups/:adminCode/members', (req, res) => {
     const used = usedCodes(db);
     group.members.push({ id: crypto.randomUUID(), name, code: freshCode(used), targetId: null });
 
-    const targets = drawTargets(group.members, group.exclusions || []);
-    group.members.forEach((m, i) => { m.targetId = group.members[targets[i]].id; });
+    applyDraw(group);
     saveDB(db);
     res.json(publicGroup(key, group));
   } catch (err) {
@@ -257,7 +264,21 @@ app.post('/api/groups/:adminCode/members', (req, res) => {
   }
 });
 
-app.get('/api/reveal/:code', rateLimit, (req, res) => {
+app.post('/api/groups/:adminCode/unlock/:code', (req, res) => {
+  const key = normCode(req.params.adminCode);
+  const db = loadDB();
+  const group = db[key];
+  if (!group) return res.status(404).json({ error: 'Group not found.' });
+
+  const member = group.members.find((m) => m.code === normCode(req.params.code));
+  if (!member) return res.status(404).json({ error: 'Code not found.' });
+  member.openedAt = null;
+  saveDB(db);
+  res.json(publicGroup(key, group));
+});
+
+// POST, not GET: a reveal uses up the code, so it must never be cached or prefetched
+app.post('/api/reveal/:code', rateLimit, (req, res) => {
   const raw = normCode(req.params.code);
   if (raw.length !== CODE_LENGTH) {
     return res.status(404).json({ error: 'That code does not look right. It should be 8 characters.' });
@@ -271,6 +292,11 @@ app.get('/api/reveal/:code', rateLimit, (req, res) => {
     if (!target) {
       return res.status(409).json({ error: 'Names have not been drawn yet. Ask the host to redraw.' });
     }
+    if (me.openedAt) {
+      return res.status(423).json({ error: 'This code was already opened. Ask the host to unlock it.' });
+    }
+    me.openedAt = Date.now();
+    saveDB(db);
     return res.json({ groupName: group.name, you: me.name, target: target.name });
   }
 

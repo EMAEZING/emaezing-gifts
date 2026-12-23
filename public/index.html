@@ -131,16 +131,19 @@
 
         <div class="section-head mt-4">
           <span class="field-label">Distribute Private Codes</span>
-          <button class="btn btn-text" id="copyAllBtn" type="button">Copy All</button>
+          <div class="code-actions">
+            <button class="btn btn-text" id="refreshBtn" type="button">Refresh</button>
+            <button class="btn btn-text" id="copyAllBtn" type="button">Copy All</button>
+          </div>
         </div>
-        <p class="fine">Send each person only their specific code.</p>
+        <p class="fine">Each code opens only once. Tap Unlock to let someone open theirs again.</p>
         <div class="code-list" id="memberCodes"></div>
 
         <div class="row mt-4">
           <button class="btn btn-outline" id="redrawBtn" type="button">Redraw All</button>
           <button class="btn btn-outline" id="addLateBtn" type="button">Add Late Joiner</button>
         </div>
-        <div class="warning">Redrawing replaces everyone's current match.</div>
+        <div class="warning">Redrawing or adding someone replaces every match and lets all codes be opened again.</div>
       </div>
     </section>
 
@@ -149,7 +152,7 @@
       <div class="card card-narrow glass-panel text-center">
         <div class="lock-icon">✦</div>
         <h2 class="serif">Enter Private Code</h2>
-        <p class="sub">Enter your 8-character passcode.</p>
+        <p class="sub">Enter your 8-character passcode. It opens only once, so be ready to take a screenshot.</p>
         <input type="text" id="codeInput" class="code-input" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" />
         <button class="btn btn-primary btn-block mt-4" id="revealBtn" type="button">Reveal Match</button>
         <p class="error" id="revealError" role="alert"></p>
@@ -162,6 +165,7 @@
         <p class="result-eyebrow" id="resultGroup">—</p>
         <p class="result-sub">Dear <span id="resultYou" class="gold">friend</span>, your gift is for</p>
         <h2 class="result-name serif" id="resultTarget">—</h2>
+        <p class="screenshot-note">📸 Please take a screenshot of this. Your code will not open again unless the host unlocks it.</p>
         <p class="fine">Strictly confidential. Do not share this screen.</p>
         <button class="btn btn-outline btn-block mt-4" id="resultDone" type="button">Return Home</button>
       </div>
