@@ -9,6 +9,13 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'groups.json');
 
+// Set both in Render > Environment. Without them, data goes to a local file that Render erases on restart.
+const cleanEnv = (name) => (process.env[name] || '').replace(/^["'\s]+|["'\s]+$/g, '');
+const REDIS_URL = cleanEnv('UPSTASH_REDIS_REST_URL');
+const REDIS_TOKEN = cleanEnv('UPSTASH_REDIS_REST_TOKEN');
+const REDIS_KEY = 'emaezing-gifts:groups';
+const useRedis = Boolean(REDIS_URL && REDIS_TOKEN);
+
 const MAX_MEMBERS = 60;
 const MAX_NAME_LEN = 40;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -23,7 +30,26 @@ function ensureStore() {
   if (!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, '{}');
 }
 
-function loadDB() {
+async function redis(...command) {
+  try {
+    const res = await fetch(REDIS_URL, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + REDIS_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify(command),
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'HTTP ' + res.status);
+    return data.result;
+  } catch (err) {
+    console.error('Upstash error:', err.message);
+    throw new Error('Storage is not available right now. Please try again.');
+  }
+}
+
+async function loadDB() {
+  // Errors must reach the caller: treating them as an empty store would overwrite every group
+  if (useRedis) return JSON.parse((await redis('GET', REDIS_KEY)) || '{}');
   ensureStore();
   try {
     const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
@@ -33,9 +59,21 @@ function loadDB() {
   }
 }
 
-function saveDB(db) {
+async function saveDB(db) {
+  if (useRedis) return redis('SET', REDIS_KEY, JSON.stringify(db));
   ensureStore();
   fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
+}
+
+// Runs one request at a time so two people cannot open the same code or overwrite each other's change
+// shortcut: works for a single server instance, use Redis transactions if the site ever runs several
+let queue = Promise.resolve();
+function oneAtATime(handler) {
+  return (req, res) => {
+    queue = queue.then(() => handler(req, res)).catch((err) => {
+      res.status(503).json({ error: err.message || 'Something went wrong.' });
+    });
+  };
 }
 
 function randomCode() {
@@ -173,7 +211,7 @@ function rateLimit(req, res, next) {
   next();
 }
 
-app.post('/api/groups', (req, res) => {
+app.post('/api/groups', oneAtATime(async (req, res) => {
   try {
     const body = req.body || {};
     const groupName = String(body.groupName || '').trim().slice(0, 60) || 'Gift Exchange';
@@ -187,7 +225,7 @@ app.post('/api/groups', (req, res) => {
       return res.status(400).json({ error: 'Every name must be different.' });
     }
 
-    const db = loadDB();
+    const db = await loadDB();
     const used = usedCodes(db);
     const adminCode = freshCode(used);
 
@@ -209,40 +247,40 @@ app.post('/api/groups', (req, res) => {
     members.forEach((m, i) => { m.targetId = members[targets[i]].id; });
 
     db[adminCode] = { name: groupName, createdAt: Date.now(), exclusions, members };
-    saveDB(db);
+    await saveDB(db);
     res.json(publicGroup(adminCode, db[adminCode]));
   } catch (err) {
     res.status(400).json({ error: err.message || 'Could not create the group.' });
   }
-});
+}));
 
-app.get('/api/groups/:adminCode', (req, res) => {
+app.get('/api/groups/:adminCode', oneAtATime(async (req, res) => {
   const key = normCode(req.params.adminCode);
-  const db = loadDB();
+  const db = await loadDB();
   const group = db[key];
   if (!group) return res.status(404).json({ error: 'Group not found.' });
   res.json(publicGroup(key, group));
-});
+}));
 
-app.post('/api/groups/:adminCode/redraw', (req, res) => {
+app.post('/api/groups/:adminCode/redraw', oneAtATime(async (req, res) => {
   try {
     const key = normCode(req.params.adminCode);
-    const db = loadDB();
+    const db = await loadDB();
     const group = db[key];
     if (!group) return res.status(404).json({ error: 'Group not found.' });
 
     applyDraw(group);
-    saveDB(db);
+    await saveDB(db);
     res.json(publicGroup(key, group));
   } catch (err) {
     res.status(400).json({ error: err.message || 'Could not redraw.' });
   }
-});
+}));
 
-app.post('/api/groups/:adminCode/members', (req, res) => {
+app.post('/api/groups/:adminCode/members', oneAtATime(async (req, res) => {
   try {
     const key = normCode(req.params.adminCode);
-    const db = loadDB();
+    const db = await loadDB();
     const group = db[key];
     if (!group) return res.status(404).json({ error: 'Group not found.' });
 
@@ -257,34 +295,34 @@ app.post('/api/groups/:adminCode/members', (req, res) => {
     group.members.push({ id: crypto.randomUUID(), name, code: freshCode(used), targetId: null });
 
     applyDraw(group);
-    saveDB(db);
+    await saveDB(db);
     res.json(publicGroup(key, group));
   } catch (err) {
     res.status(400).json({ error: err.message || 'Could not add that person.' });
   }
-});
+}));
 
-app.post('/api/groups/:adminCode/unlock/:code', (req, res) => {
+app.post('/api/groups/:adminCode/unlock/:code', oneAtATime(async (req, res) => {
   const key = normCode(req.params.adminCode);
-  const db = loadDB();
+  const db = await loadDB();
   const group = db[key];
   if (!group) return res.status(404).json({ error: 'Group not found.' });
 
   const member = group.members.find((m) => m.code === normCode(req.params.code));
   if (!member) return res.status(404).json({ error: 'Code not found.' });
   member.openedAt = null;
-  saveDB(db);
+  await saveDB(db);
   res.json(publicGroup(key, group));
-});
+}));
 
 // POST, not GET: a reveal uses up the code, so it must never be cached or prefetched
-app.post('/api/reveal/:code', rateLimit, (req, res) => {
+app.post('/api/reveal/:code', rateLimit, oneAtATime(async (req, res) => {
   const raw = normCode(req.params.code);
   if (raw.length !== CODE_LENGTH) {
     return res.status(404).json({ error: 'That code does not look right. It should be 8 characters.' });
   }
 
-  const db = loadDB();
+  const db = await loadDB();
   for (const group of Object.values(db)) {
     const me = (group.members || []).find((m) => m.code === raw);
     if (!me) continue;
@@ -296,16 +334,17 @@ app.post('/api/reveal/:code', rateLimit, (req, res) => {
       return res.status(423).json({ error: 'This code was already opened. Ask the host to unlock it.' });
     }
     me.openedAt = Date.now();
-    saveDB(db);
+    await saveDB(db);
     return res.json({ groupName: group.name, you: me.name, target: target.name });
   }
 
   res.status(404).json({ error: 'Code not found. Double-check it with the host.' });
-});
+}));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 app.listen(PORT, () => {
-  ensureStore();
+  if (!useRedis) ensureStore();
+  console.log('  Storage: ' + (useRedis ? 'Upstash Redis' : 'local file (erased when Render restarts)'));
   console.log('\n  Giftly is running -> http://localhost:' + PORT + '\n');
 });
