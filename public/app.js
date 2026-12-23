@@ -76,29 +76,6 @@ function show(view) {
 
 $$('[data-go]').forEach((btn) => btn.addEventListener('click', () => show(btn.dataset.go)));
 
-/* ---------- Interactive Gift Box ---------- */
-const giftTarget = $('#giftClickTarget');
-const heroGift = $('#heroGift');
-let isGiftOpen = false;
-
-giftTarget.addEventListener('click', () => {
-  if (isGiftOpen) return;
-  isGiftOpen = true;
-  
-  giftTarget.classList.add('open');
-  
-  // Wait for the lid to lift before the confetti bursts
-  setTimeout(() => {
-    const rect = heroGift.getBoundingClientRect();
-    burstConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  }, 250);
-  
-  setTimeout(() => {
-    giftTarget.classList.remove('open');
-    isGiftOpen = false;
-  }, 4000);
-});
-
 /* ---------- Host Login Modal Logic ---------- */
 const hostModal = $('#hostLoginModal');
 const hostCodeInput = $('#hostCodeInput');
@@ -458,16 +435,16 @@ function resizeCanvas() {
 }
 
 function burstConfetti(originX, originY) {
-  const colors = ['#D4AF37', '#FCEABB', '#FFFFFF', '#8A8A8A'];
+  const colors = ['#D4AF37', '#F2CF63', '#FCEABB', '#FFF8E1'];
   for (let i = 0; i < 90; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 3 + Math.random() * 8;
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.2; // upward fan
+    const speed = 4 + Math.random() * 9;
     particles.push({
       x: originX, y: originY,
       vx: Math.cos(angle) * speed * (0.6 + Math.random() * 0.7),
-      vy: Math.sin(angle) * speed - 5,
+      vy: Math.sin(angle) * speed * 1.1,
       size: 3 + Math.random() * 5, rot: Math.random() * Math.PI,
-      vr: (Math.random() - 0.5) * 0.15,
+      vr: (Math.random() - 0.5) * 0.1, flip: Math.random() * 6,
       color: colors[(Math.random() * colors.length) | 0], life: 1,
     });
   }
@@ -477,7 +454,7 @@ function burstConfetti(originX, originY) {
 function confettiTick() {
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
   for (const p of particles) {
-    p.vy += 0.12; p.vx *= 0.98; p.vy *= 0.99;
+    p.vy += 0.09; p.vx *= 0.975; p.vy *= 0.975; p.flip += 0.12;
     p.x += p.vx; p.y += p.vy;
     p.rot += p.vr; p.life -= 0.005;
   }
@@ -485,7 +462,7 @@ function confettiTick() {
   for (const p of particles) {
     ctx.save();
     ctx.globalAlpha = Math.max(p.life, 0);
-    ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+    ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.flip));
     ctx.fillStyle = p.color;
     ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
     ctx.restore();
